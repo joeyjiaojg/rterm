@@ -1,0 +1,18 @@
+[package]
+name = "rterm-ssh"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+futures.workspace = true
+bytes.workspace = true
+tracing.workspace = true
+russh.workspace = true
+rterm-core.workspace = true
+
+[dev-dependencies]
+rand10 = { package = "rand", version = "0.10" }

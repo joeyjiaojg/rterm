@@ -1,0 +1,21 @@
+[package]
+name = "rterm-ui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "MobaXterm-compatible native desktop UI (egui/eframe)"
+
+[dependencies]
+anyhow.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+eframe.workspace = true
+egui.workspace = true
+toml.workspace = true
+rterm-core.workspace = true
+rterm-terminal.workspace = true
+rterm-ssh.workspace = true
+rterm-sftp.workspace = true
+rterm-local.workspace = true
+rterm-proto.workspace = true

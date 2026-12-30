@@ -1,0 +1,21 @@
+[package]
+name = "rterm-proto"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Telnet, serial, VNC (RFB 3.8 + VeNCrypt/TLS) and in-process RDP (IronRDP) + launcher for rterm"
+
+[dependencies]
+anyhow.workspace = true
+tokio.workspace = true
+serial2 = "0.2"
+des = "0.9"
+flate2 = "1.2"
+zune-jpeg = "0.5"
+rustls = "0.23"
+ironrdp-client = { version = "0.3", features = ["rustls"] }
+ironrdp-pdu = "0.12"
+smallvec = "1"
+
+[dev-dependencies]
+image = { version = "0.25", default-features = false, features = ["jpeg"] }

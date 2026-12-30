@@ -1,0 +1,20 @@
+[package]
+name = "rterm"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "MobaXterm-compatible SSH/SFTP/tunnel workspace CLI"
+
+[dependencies]
+anyhow.workspace = true
+tokio.workspace = true
+clap.workspace = true
+toml.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+rterm-core.workspace = true
+rterm-terminal.workspace = true
+rterm-ssh.workspace = true
+rterm-sftp.workspace = true
+rterm-local.workspace = true
+rterm-proto.workspace = true

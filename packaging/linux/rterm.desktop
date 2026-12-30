@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=rterm
+Comment=MobaXterm-compatible SSH/SFTP/VNC/RDP remote workspace
+Exec=rterm-ui
+Terminal=false
+Categories=Network;RemoteAccess;TerminalEmulator;
+Keywords=ssh;sftp;vnc;rdp;telnet;serial;mobaxterm;
