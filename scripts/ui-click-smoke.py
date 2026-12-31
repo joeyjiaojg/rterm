@@ -79,14 +79,21 @@ def all_windows():
 
 def process_tree(root_pid):
     """Return {pid: name} for root_pid and all its descendants (empty on failure)."""
-    try:
-        csv = subprocess.run(
-            ["powershell", "-NoProfile", "-Command",
-             "Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,Name | ConvertTo-Csv -NoTypeInformation"],
-            capture_output=True, text=True, timeout=25,
-        ).stdout
-    except Exception:
-        return {}
+    csv = ""
+    for _ in range(3):
+        try:
+            res = subprocess.run(
+                ["powershell", "-NoProfile", "-Command",
+                 "[Console]::OutputEncoding=[Text.Encoding]::UTF8; "
+                 "Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,Name | ConvertTo-Csv -NoTypeInformation"],
+                capture_output=True, timeout=25,
+            )
+            csv = (res.stdout or b"").decode("utf-8", "replace")
+        except Exception:
+            csv = ""
+        if csv.strip():
+            break
+        time.sleep(0.4)
     rows = []
     for line in csv.splitlines()[1:]:
         parts = [p.strip('"') for p in line.split('","')]
