@@ -1,3 +1,5 @@
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
 mod app;
 mod terminal_view;
 mod theme;
@@ -57,7 +59,33 @@ fn print_help() {
     );
 }
 
+/// A GUI-subsystem binary started from cmd/PowerShell has no console of its
+/// own; attach to the parent's so `--help` / `--version` still print.
+#[cfg(all(windows, not(debug_assertions)))]
+fn attach_parent_console() {
+    #[inline]
+    fn invalid(handle: *mut core::ffi::c_void) -> bool {
+        handle.is_null() || handle as isize == -1
+    }
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetStdHandle(std_handle: u32) -> *mut core::ffi::c_void;
+        fn AttachConsole(process_id: u32) -> i32;
+    }
+    unsafe {
+        const STD_OUTPUT_HANDLE: u32 = (-11i32) as u32;
+        const ATTACH_PARENT_PROCESS: u32 = (-1i32) as u32;
+        if invalid(GetStdHandle(STD_OUTPUT_HANDLE)) {
+            AttachConsole(ATTACH_PARENT_PROCESS);
+        }
+    }
+}
+
+#[cfg(not(all(windows, not(debug_assertions))))]
+fn attach_parent_console() {}
+
 fn main() -> eframe::Result<()> {
+    attach_parent_console();
     let args = parse_args();
     if args.help {
         print_help();

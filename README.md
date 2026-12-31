@@ -86,12 +86,14 @@ cargo run -p rterm -- rdp win.example --user alice --print-command   # 预览外
 - **SFTP 侧栏**：连接后自动列出远端目录、路径栏回车跳转、`↑ Up`、刷新、目录双击进入、文件大小与悬停显示 `ls -l`/修改时间；修复了服务端 `SSH_FX_EOF` 状态导致列目录报错的问题。
 - **VNC / RDP**：统一为圆角深色画布 + 顶部信息条（名称/分辨率/操作提示），等比缩放居中，点击聚焦后转发鼠标、滚轮与键盘。
 - **快捷键**：`Ctrl+Shift+T` 新建会话、`Ctrl+Shift+W` 关闭标签、`Ctrl+Shift+K` 聚焦搜索、`Ctrl+Tab` 下一个标签、`Ctrl+Shift+=/-` 字号；右上角 `?` 查看内置帮助。
+- **Windows 原生窗口行为**：release 版 `rterm-ui.exe` 为 GUI 子系统（`windows_subsystem = "windows"`），双击或从资源管理器启动不会再弹出黑色控制台窗口；本地 Shell（PowerShell / cmd.exe，以及在标签内再运行的 `cmd`）都经 ConPTY 在标签页内运行，不会弹出外部 cmd / Windows Terminal 窗口；在已有终端里执行 `rterm-ui --help/--version` 时通过 `AttachConsole` 照常输出。
 
 无头截图（用于回归检查 UI 状态，输出二进制 PPM）：
 
 ```bash
 rterm-ui --data-dir <dir> --screenshot-ui out.ppm [--open <会话名>] [--demo new-session|edit|help|panel:macros|search:<q>|select:<id>|collapse|sftp:off|wait:<ms>]
 cargo run -p rterm-sftp --example mock_sftp -- --port 2222 --known-hosts <dir>/known_hosts   # 本地 mock SSH/SFTP 服务器，配合截图/联调
+python scripts/ui-click-smoke.py [--exe target/release/rterm-ui.exe] [--out dist/ui-smoke]   # Windows 真实鼠标/键盘点击冒烟测试（需 Pillow）
 ```
 
 ## 四、与 MobaXterm 的功能对照
@@ -117,7 +119,7 @@ cargo run -p rterm-sftp --example mock_sftp -- --port 2222 --known-hosts <dir>/k
 
 ## 五、多平台构建与发布
 
-- **Windows**：`cargo build --release` 生成 `rterm.exe`（CLI）与 `rterm-ui.exe`（GUI），Release 附件 `rterm-vX.Y.Z-windows-x86_64.zip`。
+- **Windows**：`cargo build --release` 生成 `rterm.exe`（CLI，控制台子系统）与 `rterm-ui.exe`（GUI 子系统，无控制台窗口），Release 附件 `rterm-vX.Y.Z-windows-x86_64.zip`。
 - **Debian/Ubuntu `.deb`**：`packaging/linux/build-deb.sh`（依赖 `dpkg-deb`，在 GitHub Actions `ubuntu-latest` 上自动构建 `rterm_<version>_amd64.deb`，安装 `/usr/bin/rterm`、`/usr/bin/rterm-ui` 与桌面入口 `/usr/share/applications/rterm.desktop`）。
 - **macOS**：GitHub Actions `macos-latest` 上 `cargo build --release` 并打包为 `rterm-vX.Y.Z-macos-arm64.tar.gz`。
 - **CI**：`.github/workflows/ci.yml` 在 Ubuntu / Windows / macOS 三平台执行 `cargo test --workspace --locked` 与 `cargo check --all-targets`。
@@ -135,11 +137,17 @@ cargo run -p rterm-sftp --example mock_sftp -- --port 2222 --known-hosts <dir>/k
   - rterm-sftp：`tests/mock_sftp.rs` 通过 `examples/mock_sftp.rs` 启动进程内 SSH+SFTP 服务器，验证真实握手、密码认证、`realpath`、`list_dir` 分页直到 `SSH_FX_EOF`、属性解析。
   - rterm-ui：Quick connect 解析、大小/筛选/时间格式化、跨行选区文本提取；并通过 `--screenshot-ui` + `--demo` 对欢迎页/会话树/新建会话/帮助/宏/设置/本地 PowerShell/SSH+SFTP/连接失败等界面截图逐项目视检查（`docs/screenshots/`）。
 - GUI 协议级交互验证：本地 PowerShell（ConPTY，真实输出带颜色的 banner 与提示符）、本地 `mock_sftp` 服务器（SSH 认证 → 彩色 shell banner → 自动 SFTP 列出 7 个条目）、连接失败错误卡片与 Reconnect 均已截图确认；欢迎页、会话树（文件夹分组/搜索过滤）、新建会话窗口、快捷键帮助、Macros/Settings 面板均截图确认。VNC/RDP 的 GUI 帧缓冲仅验证了连接中状态与统一画布样式；**进程内 RDP 未对真实 RDP 服务器验证**。
-- `cargo build --release --workspace` 成功，生成 `target/release/rterm.exe` 与 `target/release/rterm-ui.exe`。
+- **真实点击/键入验证（Win32 输入注入，非状态注入）**：`scripts/ui-click-smoke.py` 用 `SetCursorPos` + `mouse_event` + `keybd_event` 驱动 release 版 `rterm-ui.exe`，并以 40 ms 间隔轮询全部顶层窗口做前后对比，结果全部通过：
+  - `rterm-ui.exe` 启动后不拥有任何控制台类窗口（即使带 `CREATE_NEW_CONSOLE` 启动，模拟 CUI 程序被资源管理器拉起的情形）；
+  - 点击顶栏 `Local shell` → 标签内出现 PowerShell（子进程 `conhost.exe` + `powershell.exe`），期间**新增顶层窗口 0 个**；
+  - 在 PowerShell 标签内键入 `cmd` → `cmd.exe` 作为 ConPTY 子进程运行在同一标签内，新增顶层窗口 0 个；
+  - Quick connect 输入 `local cmd.exe` → 新开 `cmd.exe` 标签（独立 ConPTY），键入 `echo rterm-cmd-ok` 有正常回显，新增顶层窗口 0 个；点击标签 `✕` 关闭后回到 PowerShell 标签。
+  - 另用同等方式验证：终端内键入 `echo rterm-click-ok` 回显、`✕` 关闭标签回到欢迎页、双击侧栏会话行打开、`+` 弹出 New session 且 Cancel 关闭、右键菜单（Connect/Edit…/Duplicate/Delete）、Settings 面板、`New session` 取消、侧栏折叠/展开；双击 mock SSH 会话连接后终端键入 `ls` 回显、SFTP 面板双击 `logs/` 进入（路径栏更新为 `/home/deploy/logs`）、`↑ Up` 返回 `/home/deploy`、刷新与单击选中行高亮。
+- `cargo build --release --workspace` 成功，生成 `target/release/rterm.exe` 与 `target/release/rterm-ui.exe`（`objdump -p` 确认 GUI 子系统 `00000002 (Windows GUI)`）。
 
 **尚未达成 / 已知差距（如实说明）**：
 - 未对真实 RDP 服务器（Windows Server / xrdp）与真实 VNC 服务器（TigerVNC/RealVNC）联调；VeNCrypt/Tight 由程序内 mock 服务器验证。
-- 未对真实公网 SSH 主机、真实串口设备做实机联调；GUI 交互验证基于本地 mock 服务器与日志，不等同于人工验收。
+- 未对真实公网 SSH 主机、真实串口设备做实机联调；GUI 交互验证由 Win32 自动化输入 + 截图目视检查完成，覆盖 Windows 11，不等同于人工验收，macOS/Linux 桌面交互未做点击测试。
 - X Server 管理不捆绑 X.org 二进制，需要本机已安装 VcXsrv/Xming/Xvfb/xpra/XQuartz。
 - macOS 与 Linux 二进制由 GitHub Actions 构建（本开发机为 Windows，无法本地交叉编译），本地仅验证了 Windows 构建。
 - VNC 不支持颜色映射表与 VeNCrypt 匿名 TLS 子类型。

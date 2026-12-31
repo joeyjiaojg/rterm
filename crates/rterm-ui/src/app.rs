@@ -1647,7 +1647,7 @@ fn draw_tree(
 }
 
 /// Shells running in ConPTY report their full executable path as title; show
-/// just the program name instead of `C:////Windows////System32////...////powershell.exe`.
+/// just the program name instead of `C:\\Windows\\System32\\...\\<shell>.exe`.
 fn sanitize_terminal_title(raw: &str) -> String {
     let t = raw.trim();
     let lower = t.to_ascii_lowercase();

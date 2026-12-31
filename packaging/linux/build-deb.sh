@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Build a Debian package for rterm from release binaries.
 # Usage: packaging/linux/build-deb.sh <path-to-rterm> <path-to-rterm-ui> [out-dir]
-# Environment: VERSION (default v0.2.0), ARCH (default amd64)
+# Environment: VERSION (default v0.2.1), ARCH (default amd64)
 set -euo pipefail
 
 CLI="${1:?usage: build-deb.sh <rterm> <rterm-ui> [out-dir]}"
 GUI="${2:?usage: build-deb.sh <rterm> <rterm-ui> [out-dir]}"
 OUT="${3:-dist}"
-VERSION="${VERSION:-v0.2.0}"
+VERSION="${VERSION:-v0.2.1}"
 VERSION="${VERSION#v}"
 ARCH="${ARCH:-amd64}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
