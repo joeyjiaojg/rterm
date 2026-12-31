@@ -262,7 +262,7 @@ impl SftpClient {
             reply: reply_tx,
         })?;
         let data = reply_rx.await.context("SFTP driver dropped")?;
-        Ok(data.map_err(|e| anyhow::anyhow!("{e}"))?)
+        Ok(data.map_err(anyhow::Error::new)?)
     }
 
     pub async fn realpath(&self, path: &str) -> Result<String> {
@@ -298,7 +298,11 @@ impl SftpClient {
         let (handle, _) = take_str(&handle)?;
         let mut entries = Vec::new();
         loop {
-            let data = self.request(SSH_FXP_READDIR, str_bytes(&handle)).await?;
+            let data = match self.request(SSH_FXP_READDIR, str_bytes(&handle)).await {
+                Ok(d) => d,
+                Err(e) if is_eof(&e) => break,
+                Err(e) => return Err(e),
+            };
             let (count, mut rest) = split_u32(&data)?;
             if count == 0 {
                 break;
@@ -344,7 +348,7 @@ impl SftpClient {
                     }
                     out.extend_from_slice(chunk);
                 }
-                Err(e) if e.to_string().contains("code: 1") || e.to_string().contains("EOF") => break,
+                Err(e) if is_eof(&e) => break,
                 Err(e) => return Err(e),
             }
         }
@@ -436,7 +440,7 @@ impl SftpClient {
             req.extend_from_slice(&32768u32.to_be_bytes());
             let data = match self.request(SSH_FXP_READ, req).await {
                 Ok(d) => d,
-                Err(e) if e.to_string().contains("code: 1") || e.to_string().contains("EOF") => break,
+                Err(e) if is_eof(&e) => break,
                 Err(e) => return Err(e),
             };
             let (chunk, _) = take_bytes(&data)?;
@@ -570,6 +574,12 @@ fn take_frame(buf: &mut Vec<u8>) -> Option<Vec<u8>> {
         return None;
     }
     Some(buf.drain(..4 + len).skip(4).collect())
+}
+
+/// True when the server answered with SSH_FX_EOF (end of directory or file).
+fn is_eof(err: &anyhow::Error) -> bool {
+    err.downcast_ref::<SftpError>()
+        .is_some_and(|e| e.code == SSH_FX_EOF)
 }
 
 fn split_u32(data: &[u8]) -> Result<(u32, &[u8])> {

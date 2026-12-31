@@ -2,6 +2,7 @@
 name = "rterm-sftp"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
@@ -10,3 +11,7 @@ thiserror.workspace = true
 tokio.workspace = true
 bytes.workspace = true
 russh.workspace = true
+
+[dev-dependencies]
+rand10 = { package = "rand", version = "0.10" }
+rterm-ssh = { path = "../rterm-ssh" }

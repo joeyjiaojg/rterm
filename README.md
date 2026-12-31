@@ -38,7 +38,7 @@ crates/
 ├── rterm-proto     Telnet（RFC 854 IAC 协商）、Serial（serial2）、
 │                   VNC（RFB 3.8 + VeNCrypt/TLS + Tight/ZRLE/Hextile）、
 │                   RDP 进程内协议栈（IronRDP）+ 外部客户端启动器
-├── rterm-ui        egui/eframe 桌面端：会话树、多标签终端、SFTP 侧栏、VNC/RDP 帧缓冲视图、隧道/宏/设置
+├── rterm-ui        egui/eframe 桌面端：自绘主题、会话树/搜索/右键菜单、多标签终端（选区/复制/回滚）、SFTP 侧栏、VNC/RDP 视图、隧道/宏/设置
 └── rterm-cli       clap 命令行前端（二进制名 rterm）：list/add/import/export/exec/shell/tunnel/sftp/macro/x11/telnet/serial/vnc/rdp
 ```
 
@@ -75,6 +75,25 @@ cargo run -p rterm -- rdp win.example --user alice --print-command   # 预览外
 首次连接陌生主机会弹出 SHA256 指纹确认框；选择 "Trust & Save" 会写入 OpenSSH 格式的 `known_hosts`。
 配置目录默认为 `~/.rterm`；便携模式：在 `rterm-ui.exe` 旁创建 `rterm.portable` 文件，数据保存在同目录 `data/` 下。
 
+### GUI 体验（rterm-ui）
+
+![workspace](docs/screenshots/workspace.png)
+
+- **外观**：统一的深色 slate 主题（`crates/rterm-ui/src/theme.rs`），顶栏（新建会话 / 本地 Shell / Quick connect 输入框 `ssh user@host:22`、`vnc host`、`rdp user@host`、`serial COM3`、`local`）、可折叠/可调宽的会话侧栏、右侧工具栏（Tunnels / Macros / Settings）、底部状态栏。
+- **会话管理**：按文件夹分组树（搜索时自动展开全部）、实时过滤、单击选中、双击打开、右键 Connect / Edit… / Duplicate / Delete；"New/Edit session" 表单按协议自动切换默认端口与字段；欢迎页展示最近使用的 6 个会话。
+- **终端**：按行合并同色 run 绘制（24-bit/256/16 色、反显、下划线）、光标闪烁与聚焦高亮、鼠标滚轮回滚（带 "lines back" 提示）、拖拽选区（松手自动复制）、双击选词复制、`Ctrl+Shift+C/V` 复制/粘贴、`Ctrl+Shift+=/-` 调整字号；实现 DSR(5/6)/DA 应答回写，ConPTY/PowerShell 不再卡在 `ESC[6n` 导致终端空白。
+- **标签页**：协议徽章 + 状态圆点 + 标题 + 关闭按钮，中键关闭，`Ctrl+Tab` 切换；连接失败显示错误卡片和 "Reconnect" 按钮，可一键重连。
+- **SFTP 侧栏**：连接后自动列出远端目录、路径栏回车跳转、`↑ Up`、刷新、目录双击进入、文件大小与悬停显示 `ls -l`/修改时间；修复了服务端 `SSH_FX_EOF` 状态导致列目录报错的问题。
+- **VNC / RDP**：统一为圆角深色画布 + 顶部信息条（名称/分辨率/操作提示），等比缩放居中，点击聚焦后转发鼠标、滚轮与键盘。
+- **快捷键**：`Ctrl+Shift+T` 新建会话、`Ctrl+Shift+W` 关闭标签、`Ctrl+Shift+K` 聚焦搜索、`Ctrl+Tab` 下一个标签、`Ctrl+Shift+=/-` 字号；右上角 `?` 查看内置帮助。
+
+无头截图（用于回归检查 UI 状态，输出二进制 PPM）：
+
+```bash
+rterm-ui --data-dir <dir> --screenshot-ui out.ppm [--open <会话名>] [--demo new-session|edit|help|panel:macros|search:<q>|select:<id>|collapse|sftp:off|wait:<ms>]
+cargo run -p rterm-sftp --example mock_sftp -- --port 2222 --known-hosts <dir>/known_hosts   # 本地 mock SSH/SFTP 服务器，配合截图/联调
+```
+
 ## 四、与 MobaXterm 的功能对照
 
 | 功能 | 状态 | 说明 |
@@ -108,11 +127,14 @@ cargo run -p rterm -- rdp win.example --user alice --print-command   # 预览外
 
 在 Windows 11 + Rust stable GNU 工具链（x86_64-pc-windows-gnu）+ MinGW GCC 15.2 下实测：
 
-- `cargo test --workspace --offline`：**40 个测试全部通过**（rterm-proto 21、rterm-core 8、rterm-ssh 4、rterm-local 3、rterm-sftp 2、rterm-terminal 2）。
+- `cargo test --workspace --offline`：**46 个测试全部通过**（rterm-proto 21、rterm-core 8、rterm-local 4、rterm-terminal 4、rterm-ui 3、rterm-ssh 2+1 集成、rterm-sftp 2+1 集成）。
   - rterm-proto：Telnet 协商/转义 + mock TCP 往返；VNC DES 标准向量、Raw/CopyRect、Hextile、ZRLE 五种 subencoding、Tight（copy/palette/gradient/fill/compact 长度、真实 JPEG 帧）、无认证 / VNC Auth / **VeNCrypt X509Vnc 与 X509Plain（真实 rustls 握手，自签测试证书）** / 拒绝仅匿名子类型、`spawn` 帧流与输入回传；Serial 帧格式/流控/枚举；RDP 外部参数与 `.rdp` 文件；**IronRDP 配置构建与垃圾服务器连接失败上报**。
   - rterm-ssh：`tests/mock_ssh_e2e.rs` 启动进程内 russh 服务器，验证真实 SSH 握手、密码认证、`exec` 输出与退出码、PTY shell 读写回显；`prompt_policy_uses_known_hosts_first` 验证已知主机不弹窗、密钥变更拒绝。
-  - rterm-local：Xauthority 二进制编码/解析往返、DISPLAY 端口换算、无 X Server 时的明确报错。
-- GUI 协议级交互验证（`rterm-ui.exe --open <会话>` + 本地 mock 服务器，`RUST_LOG=rterm_ui=info` 日志与服务器端记录互证）：SSH、VNC、Telnet、Serial 均已跑通；**进程内 RDP 的 GUI 交互仅做了编译与连接失败路径验证**，未对真实 RDP 服务器验证。
+  - rterm-local：Xauthority 二进制编码/解析往返、DISPLAY 端口换算、无 X Server 时的明确报错；`spawn_async_roundtrip` 真实启动 `cmd.exe`（Windows）/`/bin/sh`（Unix），应答 ConPTY 的 `ESC[6n` 光标查询并校验命令回显。
+  - rterm-terminal：DSR 5/6 与 DA1 应答（`TerminalEvent::Reply`）、resize 保留内容、滚动缓冲与 OSC 52。
+  - rterm-sftp：`tests/mock_sftp.rs` 通过 `examples/mock_sftp.rs` 启动进程内 SSH+SFTP 服务器，验证真实握手、密码认证、`realpath`、`list_dir` 分页直到 `SSH_FX_EOF`、属性解析。
+  - rterm-ui：Quick connect 解析、大小/筛选/时间格式化、跨行选区文本提取；并通过 `--screenshot-ui` + `--demo` 对欢迎页/会话树/新建会话/帮助/宏/设置/本地 PowerShell/SSH+SFTP/连接失败等界面截图逐项目视检查（`docs/screenshots/`）。
+- GUI 协议级交互验证：本地 PowerShell（ConPTY，真实输出带颜色的 banner 与提示符）、本地 `mock_sftp` 服务器（SSH 认证 → 彩色 shell banner → 自动 SFTP 列出 7 个条目）、连接失败错误卡片与 Reconnect 均已截图确认；欢迎页、会话树（文件夹分组/搜索过滤）、新建会话窗口、快捷键帮助、Macros/Settings 面板均截图确认。VNC/RDP 的 GUI 帧缓冲仅验证了连接中状态与统一画布样式；**进程内 RDP 未对真实 RDP 服务器验证**。
 - `cargo build --release --workspace` 成功，生成 `target/release/rterm.exe` 与 `target/release/rterm-ui.exe`。
 
 **尚未达成 / 已知差距（如实说明）**：

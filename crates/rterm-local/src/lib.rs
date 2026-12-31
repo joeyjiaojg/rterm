@@ -630,6 +630,44 @@ mod tests {
     }
 
     #[test]
+    fn spawn_async_roundtrip() {
+        #[cfg(windows)]
+        let shell = "cmd.exe";
+        #[cfg(not(windows))]
+        let shell = "/bin/sh";
+        let (mut rx, tx) = LocalShell::spawn_async(shell, 80, 24, None).expect("spawn local shell");
+        tx.send(b"echo rterm-probe\r\n".to_vec()).unwrap();
+        let mut buf = Vec::new();
+        let mut answered = 0usize;
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        let mut ok = false;
+        while std::time::Instant::now() < deadline {
+            match rx.try_recv() {
+                Ok(chunk) => buf.extend_from_slice(&chunk),
+                Err(tokio::sync::mpsc::error::TryRecvError::Empty) => {
+                    std::thread::sleep(std::time::Duration::from_millis(30));
+                }
+                Err(_) => break,
+            }
+            let text = String::from_utf8_lossy(&buf);
+            // ConPTY asks for the cursor position before drawing; a real
+            // terminal has to answer, so emulate the emulator here.
+            let queries = text.matches("\x1b[6n").count();
+            while answered < queries {
+                let _ = tx.send(b"\x1b[1;1R".to_vec());
+                answered += 1;
+            }
+            if text.matches("rterm-probe").count() >= 2 {
+                ok = true;
+                break;
+            }
+        }
+        let text = String::from_utf8_lossy(&buf);
+        assert!(ok, "shell did not echo the command back: {text:?}");
+        drop(tx);
+    }
+
+    #[test]
     fn ensure_x_server_without_binary_reports_clearly() {
         // Only meaningful when no X server is installed; if one is present the
         // call may actually launch it, so just assert it does not panic.

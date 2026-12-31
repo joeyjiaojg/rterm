@@ -73,21 +73,36 @@ pub enum AuthMethod {
 pub struct Session {
     pub id: String,
     pub name: String,
+    #[serde(default)]
     pub folder: String,
     pub kind: SessionKind,
+    #[serde(default)]
     pub host: String,
+    #[serde(default)]
     pub port: u16,
+    #[serde(default)]
     pub username: String,
+    #[serde(default)]
     pub auth: AuthMethod,
+    #[serde(default)]
     pub jump_host: Option<String>,
+    #[serde(default)]
     pub x11_forwarding: bool,
+    #[serde(default)]
     pub agent_forwarding: bool,
+    #[serde(default)]
     pub auto_sftp: bool,
+    #[serde(default)]
     pub keepalive_secs: u32,
+    #[serde(default)]
     pub connect_timeout_secs: u32,
+    #[serde(default)]
     pub term: String,
+    #[serde(default)]
     pub font_size: f32,
+    #[serde(default)]
     pub color: Option<String>,
+    #[serde(default)]
     pub initial_command: Option<String>,
     #[serde(default)]
     pub tunnels: Vec<TunnelRule>,

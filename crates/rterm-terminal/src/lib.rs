@@ -65,6 +65,8 @@ pub enum TerminalEvent {
     Bell,
     Title(String),
     Clipboard(String),
+    /// Bytes the emulator must write back to the application (DSR/DA replies).
+    Reply(Vec<u8>),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -339,9 +341,16 @@ impl Screen {
     }
 
     fn dsr(&mut self, params: &Params) {
-        // Respond to DSR 5 (status) / 6 (cursor position) via events channel is
-        // handled at the PTY layer; here we only store the query for diagnostics.
-        let _ = params;
+        match param(params, 0).unwrap_or(0) {
+            5 => self.events.push(TerminalEvent::Reply(b"\x1b[0n".to_vec())),
+            6 => {
+                // 1-based row;column, like every VT. ConPTY waits for this
+                // reply before it emits anything, so skipping it freezes shells.
+                let reply = format!("\x1b[{};{}R", self.cursor.row + 1, self.cursor.col + 1);
+                self.events.push(TerminalEvent::Reply(reply.into_bytes()));
+            }
+            _ => {}
+        }
     }
 }
 
@@ -522,6 +531,8 @@ impl Perform for Screen {
             (0, 'd') => self.cursor.row = p(0, 1).saturating_sub(1).min(self.rows - 1),
             (0, 'm') => self.apply_sgr(params),
             (0, 'n') => self.dsr(params),
+            (0, 'c') => self.events.push(TerminalEvent::Reply(b"\x1b[?62;22c".to_vec())),
+            (b'>', 'c') => self.events.push(TerminalEvent::Reply(b"\x1b[>0;10;1c".to_vec())),
             (0, 'r') => {
                 let top = p(0, 1).saturating_sub(1).min(self.rows - 1);
                 let bottom = p(1, self.rows).saturating_sub(1).min(self.rows - 1);
@@ -674,5 +685,18 @@ mod tests {
         assert_eq!(s.cols, 20);
         assert_eq!(s.cells.len(), 6);
         assert_eq!(s.cells[0][0].ch, 'a');
+    }
+
+    #[test]
+    fn replies_to_cursor_position_and_device_attributes() {
+        let mut s = Screen::new(10, 4, 10);
+        s.feed(b"ab\x1b[6n");
+        let events = s.take_events();
+        assert_eq!(events, vec![TerminalEvent::Reply(b"\x1b[1;3R".to_vec())]);
+        s.feed(b"\x1b[5n\x1b[c");
+        let events = s.take_events();
+        assert_eq!(events.len(), 2);
+        assert!(matches!(&events[0], TerminalEvent::Reply(b) if b == b"\x1b[0n"));
+        assert!(matches!(&events[1], TerminalEvent::Reply(b) if b.starts_with(b"\x1b[?")));
     }
 }
